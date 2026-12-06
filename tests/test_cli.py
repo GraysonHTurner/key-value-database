@@ -11,6 +11,35 @@ MAIN = Path(__file__).resolve().parents[1] / "main.py"
 
 
 class CliTests(unittest.TestCase):
+    def test_hash_and_list_gradebot_sequences(self):
+        result = self.run_cli(
+            "HSET hash field1 hashval1\nHSET hash field2 hashval2\n"
+            "HGET hash field1\nHGETALL hash\nLPUSH list item1\n"
+            "RPUSH list item2\nLPUSH list item3\nLRANGE list 0 -1\nLPOP list\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "1", "1", "hashval1", "field1", "hashval1", "field2", "hashval2",
+            "1", "2", "3", "item3", "item1", "item2", "item3",
+        ])
+        restarted = self.run_cli("HGET hash field2\nLRANGE list 0 -1\n")
+        self.assertEqual(restarted.returncode, 0, restarted.stderr)
+        self.assertEqual(restarted.stdout.splitlines(), ["hashval2", "item1", "item2"])
+
+    def test_collection_errors_continue_and_empty_reads_respond(self):
+        result = self.run_cli(
+            "HSET hash field value\nGET hash\nMGET absent hash\n"
+            "RPUSH hash wrong\nHSET hash\nHGET hash\nHGETALL\nLPUSH list\n"
+            "RPUSH\nLRANGE list a b\nLRANGE list 0\nLPOP\n"
+            "HGET absent field\nHGETALL absent\nLRANGE absent 0 -1\nLPOP absent\n"
+            "HGET hash field\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], "1")
+        self.assertTrue(all(line.startswith("ERROR:") for line in lines[1:12]))
+        self.assertEqual(lines[12:], ["", "", "", "", "value"])
+
     def test_killed_process_only_recovers_committed_writes(self):
         for commit in (False, True):
             with self.subTest(commit=commit):

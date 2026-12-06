@@ -5,6 +5,7 @@ import time
 
 from index import Index
 from storage import Storage
+from values import HashValue, ListValue, WrongTypeError, collection_record, decode_collection
 
 
 class Database:
@@ -41,7 +42,10 @@ class Database:
         self._index.set(key, value)
 
     def get(self, key: str) -> str | None:
-        return self._index.get(key)
+        value = self._index.get(key)
+        if value is not None and not isinstance(value, str):
+            raise WrongTypeError("GET requires a string value")
+        return value
 
     def delete(self, key: str) -> bool:
         if not self._index.exists(key):
@@ -86,3 +90,69 @@ class Database:
 
     def ttl(self, key: str) -> int:
         return self._index.ttl(key)
+
+    def _collection(self, key: str, expected_type):
+        value = self._index.get(key)
+        if value is not None and not isinstance(value, expected_type):
+            raise WrongTypeError("Command requires a different value type")
+        return value
+
+    def _store_collection(self, key: str, value) -> None:
+        if not isinstance(key, str):
+            raise TypeError("Keys must be strings")
+        deadline = self._index.deadline(key)
+        record = collection_record(key, value, deadline)
+        decode_collection(record)
+        if self._before_transaction is None:
+            self._storage.append_collection(record)
+        self._index.set(key, value)
+        if deadline is not None:
+            self._index.expire_at(key, deadline)
+
+    def hset(self, key: str, field: str, value: str) -> int:
+        current = self._collection(key, HashValue) or HashValue()
+        added = current.get(field) is None
+        self._store_collection(key, current.updated(field, value))
+        return int(added)
+
+    def hget(self, key: str, field: str) -> str | None:
+        current = self._collection(key, HashValue)
+        return None if current is None else current.get(field)
+
+    def hgetall(self, key: str) -> list[tuple[str, str]]:
+        current = self._collection(key, HashValue)
+        return [] if current is None else list(current.fields)
+
+    def lpush(self, key: str, value: str) -> int:
+        current = self._collection(key, ListValue) or ListValue()
+        updated = ListValue((value,) + current.items)
+        self._store_collection(key, updated)
+        return len(updated.items)
+
+    def rpush(self, key: str, value: str) -> int:
+        current = self._collection(key, ListValue) or ListValue()
+        updated = ListValue(current.items + (value,))
+        self._store_collection(key, updated)
+        return len(updated.items)
+
+    def lrange(self, key: str, start: int, stop: int) -> list[str]:
+        current = self._collection(key, ListValue)
+        if current is None:
+            return []
+        length = len(current.items)
+        start = max(0, start + length if start < 0 else start)
+        stop = stop + length if stop < 0 else stop
+        if stop < 0 or start > stop:
+            return []
+        return list(current.items[start:stop + 1])
+
+    def lpop(self, key: str) -> str | None:
+        current = self._collection(key, ListValue)
+        if current is None or not current.items:
+            return None
+        value = current.items[0]
+        if len(current.items) == 1:
+            self.delete(key)
+        else:
+            self._store_collection(key, ListValue(current.items[1:]))
+        return value

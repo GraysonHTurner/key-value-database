@@ -3,6 +3,53 @@
 import sys
 
 from database import Database
+from values import WrongTypeError
+
+
+def run_collection(database: Database, parts: list[str]) -> None:
+    command = parts[0].upper()
+    if (
+        (command == "HSET" and len(parts) != 4)
+        or (command == "HGET" and len(parts) != 3)
+        or (command in ("HGETALL", "LPOP") and len(parts) != 2)
+        or (command in ("LPUSH", "RPUSH") and len(parts) != 3)
+        or (command == "LRANGE" and len(parts) != 4)
+    ):
+        print(f"ERROR: invalid arguments for {command}", flush=True)
+        return
+    try:
+        if command == "HSET":
+            print(database.hset(*parts[1:]), flush=True)
+        elif command == "HGET":
+            value = database.hget(*parts[1:])
+            print("" if value is None else value, flush=True)
+        elif command == "HGETALL":
+            fields = database.hgetall(parts[1])
+            for field, value in fields:
+                print(field, flush=True)
+                print(value, flush=True)
+            if not fields:
+                print("", flush=True)
+        elif command == "LPUSH":
+            print(database.lpush(*parts[1:]), flush=True)
+        elif command == "RPUSH":
+            print(database.rpush(*parts[1:]), flush=True)
+        elif command == "LPOP":
+            value = database.lpop(parts[1])
+            print("" if value is None else value, flush=True)
+        else:
+            try:
+                start, stop = int(parts[2]), int(parts[3])
+            except ValueError:
+                print("ERROR: list indexes must be integers", flush=True)
+                return
+            items = database.lrange(parts[1], start, stop)
+            for item in items:
+                print(item, flush=True)
+            if not items:
+                print("", flush=True)
+    except WrongTypeError as error:
+        print(f"ERROR: {error}", flush=True)
 
 
 def run(database: Database) -> None:
@@ -23,7 +70,11 @@ def run(database: Database) -> None:
             if len(parts) != 2:
                 print("ERROR: usage: GET <key>", flush=True)
                 continue
-            value = database.get(parts[1])
+            try:
+                value = database.get(parts[1])
+            except WrongTypeError as error:
+                print(f"ERROR: {error}", flush=True)
+                continue
             print("" if value is None else value, flush=True)
         elif command in ("DEL", "EXISTS"):
             if len(parts) != 2:
@@ -41,7 +92,12 @@ def run(database: Database) -> None:
             if len(parts) < 2:
                 print("ERROR: usage: MGET <key> ...", flush=True)
                 continue
-            for value in database.mget(parts[1:]):
+            try:
+                values = database.mget(parts[1:])
+            except WrongTypeError as error:
+                print(f"ERROR: {error}", flush=True)
+                continue
+            for value in values:
                 print("" if value is None else value, flush=True)
         elif command == "RANGE":
             if len(parts) != 3:
@@ -51,6 +107,8 @@ def run(database: Database) -> None:
             for key in database.range_keys(start, end):
                 print(key, flush=True)
             print("END", flush=True)
+        elif command in ("HSET", "HGET", "HGETALL", "LPUSH", "RPUSH", "LRANGE", "LPOP"):
+            run_collection(database, parts)
         elif command == "EXPIRE":
             if len(parts) != 3:
                 print("ERROR: usage: EXPIRE <key> <seconds>", flush=True)

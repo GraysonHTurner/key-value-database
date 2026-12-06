@@ -3,6 +3,8 @@
 import math
 import time
 
+from values import HashValue, ListValue, collection_record
+
 
 class Index:
     """Find keys by scanning entries; the latest value replaces the old one."""
@@ -23,25 +25,34 @@ class Index:
         """Encode a complete state using the existing mutation record format."""
         records = []
         for key, value, deadline in self._entries:
-            records.append(["SET", key, value])
-            if deadline is not None:
+            if isinstance(value, str):
+                records.append(["SET", key, value])
+            else:
+                records.append(collection_record(key, value, deadline))
+            if isinstance(value, str) and deadline is not None:
                 records.append(["EXPIREAT", key, str(deadline)])
         return records
 
-    def set(self, key: str, value: str) -> None:
+    def set(self, key: str, value: str | HashValue | ListValue) -> None:
         for position, (stored_key, _, _) in enumerate(self._entries):
             if stored_key == key:
                 self._entries[position] = (key, value, None)
                 return
         self._entries.append((key, value, None))
 
-    def get(self, key: str) -> str | None:
+    def get(self, key: str) -> str | HashValue | ListValue | None:
         for position, (stored_key, value, deadline) in enumerate(self._entries):
             if stored_key == key:
                 if deadline is not None and deadline <= time.time():
                     del self._entries[position]
                     return None
                 return value
+        return None
+
+    def deadline(self, key: str) -> float | None:
+        for stored_key, _, deadline in self._entries:
+            if stored_key == key:
+                return deadline
         return None
 
     def delete(self, key: str) -> bool:

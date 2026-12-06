@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from index import Index
+from values import decode_collection
 
 
 class Storage:
@@ -47,6 +48,10 @@ class Storage:
     def append_transaction(self, index: Index) -> None:
         # A complete snapshot in one line makes commit replay all-or-nothing.
         self._append(["TRANSACTION", index.snapshot_records()])
+
+    def append_collection(self, record: list[str]) -> None:
+        decode_collection(record)
+        self._append(record)
 
     def _append(self, fields: list) -> None:
         record = json.dumps(fields, ensure_ascii=True) + "\n"
@@ -95,6 +100,11 @@ class Storage:
         elif record[0] == "MSET" and len(record) >= 3 and len(record) % 2 == 1:
             for position in range(1, len(record), 2):
                 index.set(record[position], record[position + 1])
+        elif record[0] in ("HASH", "LIST") and len(record) == 4:
+            value, deadline = decode_collection(record)
+            index.set(record[1], value)
+            if deadline is not None:
+                index.expire_at(record[1], deadline)
         elif record[0] == "EXPIREAT" and len(record) == 3:
             try:
                 deadline = float(record[2])
