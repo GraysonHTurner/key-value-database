@@ -1,9 +1,9 @@
 """Immutable collection values keep transaction snapshots independent."""
 
-from dataclasses import dataclass
 import json
 import math
 import re
+from dataclasses import dataclass
 
 
 class WrongTypeError(ValueError):
@@ -60,8 +60,10 @@ def decode_collection(record: list[str]):
         raise ValueError("Invalid collection")
     if record[0] == "HASH":
         if not all(
-            isinstance(pair, list) and len(pair) == 2
-            and all(isinstance(item, str) for item in pair) for pair in contents
+            isinstance(pair, list)
+            and len(pair) == 2
+            and all(isinstance(item, str) for item in pair)
+            for pair in contents
         ):
             raise ValueError("Invalid hash")
         value = HashValue(tuple(tuple(pair) for pair in contents))

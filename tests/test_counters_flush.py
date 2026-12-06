@@ -1,8 +1,8 @@
 """Counters and clearing remain durable and obey transaction boundaries."""
 
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from database import Database
@@ -23,7 +23,9 @@ class CounterFlushTests(unittest.TestCase):
         self.assertEqual(self.db.decr("down"), -1)
         self.db.set("signed", "+009")
         self.assertEqual(self.db.incr("signed"), 10)
-        self.assertEqual(Database(self.path).mget(["up", "down", "signed"]), ["1", "-1", "10"])
+        self.assertEqual(
+            Database(self.path).mget(["up", "down", "signed"]), ["1", "-1", "10"]
+        )
 
     def test_invalid_counters_do_not_change_memory_or_disk(self):
         for value in ("", "hello", "1.5", "1_000", " 1", "1 ", "\u0661"):
@@ -101,7 +103,9 @@ class CounterFlushTests(unittest.TestCase):
             ("append_flush", self.db.flushdb),
         ):
             with self.subTest(method=method):
-                with patch(f"storage.Storage.{method}", side_effect=OSError("disk full")):
+                with patch(
+                    f"storage.Storage.{method}", side_effect=OSError("disk full")
+                ):
                     with self.assertRaises(OSError):
                         operation()
                 self.assertEqual(self.db.get("counter"), "5")

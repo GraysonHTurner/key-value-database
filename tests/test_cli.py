@@ -1,11 +1,10 @@
 """Black-box tests launch the real CLI in an isolated working directory."""
 
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
 
 MAIN = Path(__file__).resolve().parents[1] / "main.py"
 
@@ -18,9 +17,23 @@ class CliTests(unittest.TestCase):
             "GET counter\nEXISTS hash\nEXISTS list\nRANGE a z\nDECR fresh\n"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
-            "1", "2", "1", "1", "1", "1", "OK", "", "0", "0", "END", "-1",
-        ])
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "1",
+                "2",
+                "1",
+                "1",
+                "1",
+                "1",
+                "OK",
+                "",
+                "0",
+                "0",
+                "END",
+                "-1",
+            ],
+        )
         restored = self.run_cli("GET counter\nGET fresh\n")
         self.assertEqual(restored.returncode, 0, restored.stderr)
         self.assertEqual(restored.stdout, "\n-1\n")
@@ -42,9 +55,22 @@ class CliTests(unittest.TestCase):
             "BEGIN\nFLUSHDB\nDECR fresh\nCOMMIT\n"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
-            "OK", "OK", "11", "OK", "", "OK", "10", "OK", "OK", "-1", "OK",
-        ])
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "OK",
+                "OK",
+                "11",
+                "OK",
+                "",
+                "OK",
+                "10",
+                "OK",
+                "OK",
+                "-1",
+                "OK",
+            ],
+        )
         restored = self.run_cli('GET key\nGET fresh\nRANGE "" ""\n')
         self.assertEqual(restored.returncode, 0, restored.stderr)
         self.assertEqual(restored.stdout.splitlines(), ["", "-1", "fresh", "END"])
@@ -56,10 +82,25 @@ class CliTests(unittest.TestCase):
             "RPUSH list item2\nLPUSH list item3\nLRANGE list 0 -1\nLPOP list\n"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
-            "1", "1", "hashval1", "field1", "hashval1", "field2", "hashval2",
-            "1", "2", "3", "item3", "item1", "item2", "item3",
-        ])
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "1",
+                "1",
+                "hashval1",
+                "field1",
+                "hashval1",
+                "field2",
+                "hashval2",
+                "1",
+                "2",
+                "3",
+                "item3",
+                "item1",
+                "item2",
+                "item3",
+            ],
+        )
         restarted = self.run_cli("HGET hash field2\nLRANGE list 0 -1\n")
         self.assertEqual(restarted.returncode, 0, restarted.stderr)
         self.assertEqual(restarted.stdout.splitlines(), ["hashval2", "item1", "item2"])
@@ -82,9 +123,12 @@ class CliTests(unittest.TestCase):
         for commit in (False, True):
             with self.subTest(commit=commit):
                 with subprocess.Popen(
-                    [sys.executable, str(MAIN)], stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                    text=True, cwd=self.directory,
+                    [sys.executable, str(MAIN)],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    cwd=self.directory,
                 ) as process:
                     try:
                         commands = "BEGIN\nSET killed value\n"
@@ -99,7 +143,10 @@ class CliTests(unittest.TestCase):
 
                         with concurrent.futures.ThreadPoolExecutor() as executor:
                             response = executor.submit(
-                                lambda: [process.stdout.readline() for _ in range(4 if commit else 3)]
+                                lambda: [
+                                    process.stdout.readline()
+                                    for _ in range(4 if commit else 3)
+                                ]
                             )
                             try:
                                 lines = response.result(timeout=10)
@@ -121,9 +168,20 @@ class CliTests(unittest.TestCase):
             "BEGIN\nSET key committed\nCOMMIT\nGET key\nEXIT\n"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
-            "OK", "OK", "aborted", "OK", "", "OK", "OK", "OK", "committed",
-        ])
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "OK",
+                "OK",
+                "aborted",
+                "OK",
+                "",
+                "OK",
+                "OK",
+                "OK",
+                "committed",
+            ],
+        )
         restarted = self.run_cli("GET key\n")
         self.assertEqual(restarted.returncode, 0, restarted.stderr)
         self.assertEqual(restarted.stdout, "committed\n")
@@ -162,7 +220,9 @@ class CliTests(unittest.TestCase):
         )
 
     def test_set_get_overwrite_and_missing(self):
-        result = self.run_cli("SET name Ada\nGET name\nSET name Grace\nGET name\nGET missing\nEXIT\n")
+        result = self.run_cli(
+            "SET name Ada\nGET name\nSET name Grace\nGET name\nGET missing\nEXIT\n"
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ["OK", "Ada", "OK", "Grace", ""])
         self.assertEqual(result.stderr, "")
@@ -181,7 +241,9 @@ class CliTests(unittest.TestCase):
         self.assertEqual((self.directory / "data.db").read_bytes(), b"")
 
     def test_invalid_commands_do_not_stop_loop_or_write(self):
-        result = self.run_cli("\nSET key\nGET\nGET key extra\nEXIT extra\nUNKNOWN\nGET key\nEXIT\n")
+        result = self.run_cli(
+            "\nSET key\nGET\nGET key extra\nEXIT extra\nUNKNOWN\nGET key\nEXIT\n"
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = result.stdout.splitlines()
         self.assertEqual(len(lines), 6)
@@ -224,7 +286,9 @@ class CliTests(unittest.TestCase):
     def test_multi_operations_preserve_order_and_duplicate_keys(self):
         first = self.run_cli("MSET a first b second a latest\nMGET b a absent a\n")
         self.assertEqual(first.returncode, 0, first.stderr)
-        self.assertEqual(first.stdout.splitlines(), ["OK", "second", "latest", "", "latest"])
+        self.assertEqual(
+            first.stdout.splitlines(), ["OK", "second", "latest", "", "latest"]
+        )
         restarted = self.run_cli("MGET a b\n")
         self.assertEqual(restarted.returncode, 0, restarted.stderr)
         self.assertEqual(restarted.stdout.splitlines(), ["latest", "second"])
@@ -235,18 +299,38 @@ class CliTests(unittest.TestCase):
             'RANGE d ""\nRANGE z a\nDEL c\nRANGE b d\n'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), [
-            "OK", "b", "c", "d", "END", "a", "b", "c", "END",
-            "d", "e", "END", "END", "1", "b", "d", "END",
-        ])
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "OK",
+                "b",
+                "c",
+                "d",
+                "END",
+                "a",
+                "b",
+                "c",
+                "END",
+                "d",
+                "e",
+                "END",
+                "END",
+                "1",
+                "b",
+                "d",
+                "END",
+            ],
+        )
 
     def test_invalid_multi_commands_do_not_partially_write(self):
         result = self.run_cli(
-            'MSET a 1 unpaired\nMSET\nMGET\nDEL\nEXISTS a extra\nRANGE a\nGET a\n'
+            "MSET a 1 unpaired\nMSET\nMGET\nDEL\nEXISTS a extra\nRANGE a\nGET a\n"
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 7)
-        self.assertTrue(all(line.startswith("ERROR:") for line in result.stdout.splitlines()[:6]))
+        self.assertTrue(
+            all(line.startswith("ERROR:") for line in result.stdout.splitlines()[:6])
+        )
         self.assertEqual(result.stdout.splitlines()[-1], "")
         self.assertEqual((self.directory / "data.db").read_bytes(), b"")
 

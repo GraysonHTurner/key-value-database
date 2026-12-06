@@ -80,7 +80,11 @@ def run(database: Database) -> None:
             if len(parts) != 2:
                 print(f"ERROR: usage: {command} <key>", flush=True)
                 continue
-            result = database.delete(parts[1]) if command == "DEL" else database.exists(parts[1])
+            result = (
+                database.delete(parts[1])
+                if command == "DEL"
+                else database.exists(parts[1])
+            )
             print(int(result), flush=True)
         elif command == "MSET":
             if len(parts) < 3 or len(parts) % 2 != 1:
@@ -101,7 +105,7 @@ def run(database: Database) -> None:
                 print("" if value is None else value, flush=True)
         elif command == "RANGE":
             if len(parts) != 3:
-                print('ERROR: usage: RANGE <start> <end>', flush=True)
+                print("ERROR: usage: RANGE <start> <end>", flush=True)
                 continue
             start, end = ("" if bound == '""' else bound for bound in parts[1:])
             for key in database.range_keys(start, end):
@@ -131,7 +135,11 @@ def run(database: Database) -> None:
                 print(f"ERROR: usage: {command} <key>", flush=True)
                 continue
             try:
-                result = database.incr(parts[1]) if command == "INCR" else database.decr(parts[1])
+                result = (
+                    database.incr(parts[1])
+                    if command == "INCR"
+                    else database.decr(parts[1])
+                )
             except (CounterError, WrongTypeError) as error:
                 print(f"ERROR: {error}", flush=True)
                 continue

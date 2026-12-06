@@ -1,8 +1,8 @@
 """Exercise storage using real files isolated from the project's data.db."""
 
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from index import Index
 from storage import Storage
@@ -54,14 +54,14 @@ class StorageTests(unittest.TestCase):
 
     def test_rejects_damaged_or_unsupported_records(self):
         for contents in (
-            'not json\n',
+            "not json\n",
             '["SET", "key", "truncated',
             '["SET", "key", "value"]',
             '["DEL", "key", "extra"]\n',
             '["MSET", "key", "value", "unpaired"]\n',
             '["MSET"]\n',
             '["SET", "key", 42]\n',
-            '{}\n',
+            "{}\n",
         ):
             with self.subTest(contents=contents):
                 self.path.write_text(contents, encoding="utf-8")

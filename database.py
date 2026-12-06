@@ -1,13 +1,18 @@
 """Coordinate durable writes and the in-memory index."""
 
-from pathlib import Path
 import time
+from pathlib import Path
 
 from index import Index
 from storage import Storage
 from values import (
-    CounterError, HashValue, ListValue, WrongTypeError,
-    collection_record, counter_integer, decode_collection,
+    CounterError,
+    HashValue,
+    ListValue,
+    WrongTypeError,
+    collection_record,
+    counter_integer,
+    decode_collection,
 )
 
 
@@ -173,7 +178,7 @@ class Database:
         stop = stop + length if stop < 0 else stop
         if stop < 0 or start > stop:
             return []
-        return list(current.items[start:stop + 1])
+        return list(current.items[start : stop + 1])
 
     def lpop(self, key: str) -> str | None:
         current = self._collection(key, ListValue)

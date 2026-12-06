@@ -1,8 +1,8 @@
 """Expiration boundaries and restart behavior with a controlled clock."""
 
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from database import Database
@@ -84,6 +84,8 @@ class ExpirationTests(unittest.TestCase):
 
     def test_corrupt_expiration_records_are_rejected(self):
         for deadline in ("NaN", "Infinity", "not-a-number"):
-            self.path.write_text(f'["EXPIREAT", "key", "{deadline}"]\n', encoding="utf-8")
+            self.path.write_text(
+                f'["EXPIREAT", "key", "{deadline}"]\n', encoding="utf-8"
+            )
             with self.assertRaisesRegex(ValueError, "line 1"):
                 Database(self.path)

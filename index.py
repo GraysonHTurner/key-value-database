@@ -92,7 +92,9 @@ class Index:
     def range_keys(self, start: str, end: str) -> list[str]:
         """Empty bounds are unbounded; both nonempty bounds are inclusive."""
         return sorted(
-            key for key, _, deadline in self._entries
+            key
+            for key, _, deadline in self._entries
             if (deadline is None or deadline > time.time())
-            and (not start or key >= start) and (not end or key <= end)
+            and (not start or key >= start)
+            and (not end or key <= end)
         )

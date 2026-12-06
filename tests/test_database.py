@@ -1,8 +1,8 @@
 """Verify database recovery and the boundary between disk and memory."""
 
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from database import Database
@@ -36,10 +36,15 @@ class DatabaseTests(unittest.TestCase):
         database.set("name", "Ada")
         for method, operation in (
             ("append_delete", lambda: database.delete("name")),
-            ("append_mset", lambda: database.mset([("name", "Grace"), ("new", "value")])),
+            (
+                "append_mset",
+                lambda: database.mset([("name", "Grace"), ("new", "value")]),
+            ),
         ):
             with self.subTest(method=method):
-                with patch(f"database.Storage.{method}", side_effect=OSError("disk full")):
+                with patch(
+                    f"database.Storage.{method}", side_effect=OSError("disk full")
+                ):
                     with self.assertRaises(OSError):
                         operation()
                 self.assertEqual(database.get("name"), "Ada")

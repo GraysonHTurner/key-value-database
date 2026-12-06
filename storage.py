@@ -80,8 +80,10 @@ class Storage:
                     raise ValueError(f"Invalid record at line {line_number}")
                 try:
                     if (
-                        isinstance(record, list) and len(record) == 2
-                        and record[0] == "TRANSACTION" and isinstance(record[1], list)
+                        isinstance(record, list)
+                        and len(record) == 2
+                        and record[0] == "TRANSACTION"
+                        and isinstance(record[1], list)
                     ):
                         restored = Index()
                         for mutation in record[1]:

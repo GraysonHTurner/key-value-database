@@ -1,8 +1,8 @@
 """Collection behavior, durability, transaction isolation, and expiration."""
 
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from database import Database
@@ -23,7 +23,9 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(self.db.hset("hash", "field", "last"), 0)
         self.assertEqual(self.db.hset("hash", "empty", ""), 1)
         self.assertEqual(self.db.hset("hash", "empty", "new"), 0)
-        self.assertEqual(Database(self.path).hgetall("hash"), [("field", "last"), ("empty", "new")])
+        self.assertEqual(
+            Database(self.path).hgetall("hash"), [("field", "last"), ("empty", "new")]
+        )
 
     def test_list_order_ranges_and_pop_persist(self):
         self.assertEqual(self.db.lrange("missing", 0, -1), [])
@@ -32,9 +34,13 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(self.db.rpush("list", "two"), 2)
         self.assertEqual(self.db.lpush("list", "three"), 3)
         for start, stop, expected in (
-            (0, -1, ["three", "one", "two"]), (1, 1, ["one"]),
-            (-2, -1, ["one", "two"]), (-99, 99, ["three", "one", "two"]),
-            (0, -99, []), (3, 9, []), (2, 1, []),
+            (0, -1, ["three", "one", "two"]),
+            (1, 1, ["one"]),
+            (-2, -1, ["one", "two"]),
+            (-99, 99, ["three", "one", "two"]),
+            (0, -99, []),
+            (3, 9, []),
+            (2, 1, []),
         ):
             self.assertEqual(self.db.lrange("list", start, stop), expected)
         self.assertEqual(self.db.lpop("list"), "three")
@@ -105,7 +111,9 @@ class CollectionTests(unittest.TestCase):
     def test_failed_collection_write_keeps_old_memory_and_disk(self):
         self.db.hset("hash", "field", "old")
         self.db.lpush("list", "old")
-        with patch("storage.Storage.append_collection", side_effect=OSError("disk full")):
+        with patch(
+            "storage.Storage.append_collection", side_effect=OSError("disk full")
+        ):
             for operation in (
                 lambda: self.db.hset("hash", "field", "new"),
                 lambda: self.db.rpush("list", "new"),
@@ -121,10 +129,10 @@ class CollectionTests(unittest.TestCase):
 
         for record in (
             ["HASH", "key", '[ ["field", 42] ]', ""],
-            ["LIST", "key", '[42]', ""],
-            ["LIST", "key", '{}', ""],
+            ["LIST", "key", "[42]", ""],
+            ["LIST", "key", "{}", ""],
             ["LIST", "key", '["value"]', "NaN"],
-            ["HASH", "key", 'not json', ""],
+            ["HASH", "key", "not json", ""],
         ):
             with self.subTest(record=record):
                 self.path.write_text(json.dumps(record) + "\n", encoding="utf-8")

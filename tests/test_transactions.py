@@ -1,8 +1,8 @@
 """Transactions isolate pending changes and append one durable snapshot."""
 
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from database import Database
@@ -24,12 +24,16 @@ class TransactionTests(unittest.TestCase):
         self.db.set("old", "changed")
         self.db.delete("deleted")
         self.db.mset([("new", "value")])
-        self.assertEqual(self.db.mget(["old", "deleted", "new"]), ["changed", None, "value"])
+        self.assertEqual(
+            self.db.mget(["old", "deleted", "new"]), ["changed", None, "value"]
+        )
         self.assertEqual(self.db.range_keys("", ""), ["new", "old"])
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(Database(self.path).get("old"), "original")
         self.db.abort()
-        self.assertEqual(self.db.mget(["old", "deleted", "new"]), ["original", "kept", None])
+        self.assertEqual(
+            self.db.mget(["old", "deleted", "new"]), ["original", "kept", None]
+        )
         self.assertEqual(self.path.read_bytes(), before)
 
     def test_commit_appends_one_record_and_restores_complete_state(self):
@@ -44,7 +48,9 @@ class TransactionTests(unittest.TestCase):
         self.assertTrue(after.startswith(before))
         self.assertEqual(len(after.splitlines()), len(before.splitlines()) + 1)
         restored = Database(self.path)
-        self.assertEqual(restored.mget(["kept", "deleted", "new"]), ["value", None, "last"])
+        self.assertEqual(
+            restored.mget(["kept", "deleted", "new"]), ["value", None, "last"]
+        )
         self.db.set("later", "normal")
         self.assertEqual(Database(self.path).get("later"), "normal")
 
@@ -52,7 +58,9 @@ class TransactionTests(unittest.TestCase):
         self.db.set("key", "old")
         self.db.begin()
         self.db.set("key", "new")
-        with patch("storage.Storage.append_transaction", side_effect=OSError("disk full")):
+        with patch(
+            "storage.Storage.append_transaction", side_effect=OSError("disk full")
+        ):
             with self.assertRaises(OSError):
                 self.db.commit()
         self.assertEqual(Database(self.path).get("key"), "old")
