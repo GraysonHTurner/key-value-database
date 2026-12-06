@@ -5,7 +5,10 @@ import time
 
 from index import Index
 from storage import Storage
-from values import HashValue, ListValue, WrongTypeError, collection_record, decode_collection
+from values import (
+    CounterError, HashValue, ListValue, WrongTypeError,
+    collection_record, counter_integer, decode_collection,
+)
 
 
 class Database:
@@ -90,6 +93,32 @@ class Database:
 
     def ttl(self, key: str) -> int:
         return self._index.ttl(key)
+
+    def incr(self, key: str) -> int:
+        return self._change_counter(key, 1)
+
+    def decr(self, key: str) -> int:
+        return self._change_counter(key, -1)
+
+    def _change_counter(self, key: str, amount: int) -> int:
+        current = self.get(key)
+        number = (0 if current is None else counter_integer(current)) + amount
+        try:
+            value = str(number)
+        except ValueError as error:
+            raise CounterError("Counter value is too large") from error
+        deadline = self._index.deadline(key)
+        if self._before_transaction is None:
+            self._storage.append_counter(key, value, deadline)
+        self._index.set(key, value)
+        if deadline is not None:
+            self._index.expire_at(key, deadline)
+        return number
+
+    def flushdb(self) -> None:
+        if self._before_transaction is None:
+            self._storage.append_flush()
+        self._index.clear()
 
     def _collection(self, key: str, expected_type):
         value = self._index.get(key)

@@ -11,6 +11,44 @@ MAIN = Path(__file__).resolve().parents[1] / "main.py"
 
 
 class CliTests(unittest.TestCase):
+    def test_counter_and_flush_gradebot_sequences_and_restart(self):
+        result = self.run_cli(
+            "INCR counter\nINCR counter\nDECR counter\nGET counter\n"
+            "HSET hash field value\nLPUSH list item\nFLUSHDB\n"
+            "GET counter\nEXISTS hash\nEXISTS list\nRANGE a z\nDECR fresh\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "1", "2", "1", "1", "1", "1", "OK", "", "0", "0", "END", "-1",
+        ])
+        restored = self.run_cli("GET counter\nGET fresh\n")
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertEqual(restored.stdout, "\n-1\n")
+
+    def test_counter_errors_and_bad_flush_arguments_preserve_data(self):
+        result = self.run_cli(
+            "SET key text\nINCR key\nDECR key\nINCR\nDECR key extra\n"
+            "FLUSHDB extra\nGET key\nSET key 10\nINCR key\nGET key\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0], "OK")
+        self.assertTrue(all(line.startswith("ERROR:") for line in lines[1:6]))
+        self.assertEqual(lines[6:], ["text", "OK", "11", "11"])
+
+    def test_flush_and_counter_transaction_cli(self):
+        result = self.run_cli(
+            "SET key 10\nBEGIN\nINCR key\nFLUSHDB\nGET key\nABORT\nGET key\n"
+            "BEGIN\nFLUSHDB\nDECR fresh\nCOMMIT\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "OK", "OK", "11", "OK", "", "OK", "10", "OK", "OK", "-1", "OK",
+        ])
+        restored = self.run_cli('GET key\nGET fresh\nRANGE "" ""\n')
+        self.assertEqual(restored.returncode, 0, restored.stderr)
+        self.assertEqual(restored.stdout.splitlines(), ["", "-1", "fresh", "END"])
+
     def test_hash_and_list_gradebot_sequences(self):
         result = self.run_cli(
             "HSET hash field1 hashval1\nHSET hash field2 hashval2\n"

@@ -3,10 +3,24 @@
 from dataclasses import dataclass
 import json
 import math
+import re
 
 
 class WrongTypeError(ValueError):
     """A command was used with the wrong kind of stored value."""
+
+
+class CounterError(ValueError):
+    """A stored string cannot be used as an integer counter."""
+
+
+def counter_integer(value: str) -> int:
+    if re.fullmatch(r"[+-]?[0-9]+", value) is None:
+        raise CounterError("Counter value must be an integer")
+    try:
+        return int(value)
+    except ValueError as error:
+        raise CounterError("Counter value is too large") from error
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@
 import sys
 
 from database import Database
-from values import WrongTypeError
+from values import CounterError, WrongTypeError
 
 
 def run_collection(database: Database, parts: list[str]) -> None:
@@ -126,6 +126,22 @@ def run(database: Database) -> None:
                 print("ERROR: usage: TTL <key>", flush=True)
                 continue
             print(database.ttl(parts[1]), flush=True)
+        elif command in ("INCR", "DECR"):
+            if len(parts) != 2:
+                print(f"ERROR: usage: {command} <key>", flush=True)
+                continue
+            try:
+                result = database.incr(parts[1]) if command == "INCR" else database.decr(parts[1])
+            except (CounterError, WrongTypeError) as error:
+                print(f"ERROR: {error}", flush=True)
+                continue
+            print(result, flush=True)
+        elif command == "FLUSHDB":
+            if len(parts) != 1:
+                print("ERROR: usage: FLUSHDB", flush=True)
+                continue
+            database.flushdb()
+            print("OK", flush=True)
         elif command in ("BEGIN", "COMMIT", "ABORT"):
             if len(parts) != 1:
                 print(f"ERROR: usage: {command}", flush=True)

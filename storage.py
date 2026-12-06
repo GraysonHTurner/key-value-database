@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 from index import Index
-from values import decode_collection
+from values import counter_integer, decode_collection
 
 
 class Storage:
@@ -53,6 +53,14 @@ class Storage:
         decode_collection(record)
         self._append(record)
 
+    def append_counter(self, key: str, value: str, deadline: float | None) -> None:
+        record = ["COUNTER", key, value, "" if deadline is None else str(deadline)]
+        self._apply_record(Index(), record)
+        self._append(record)
+
+    def append_flush(self) -> None:
+        self._append(["FLUSHDB"])
+
     def _append(self, fields: list) -> None:
         record = json.dumps(fields, ensure_ascii=True) + "\n"
         with self.path.open("a", encoding="utf-8", newline="\n") as log:
@@ -93,7 +101,17 @@ class Storage:
             or not all(isinstance(item, str) for item in record)
         ):
             raise ValueError("Invalid mutation")
-        if record[0] == "SET" and len(record) == 3:
+        if record == ["FLUSHDB"]:
+            index.clear()
+        elif record[0] == "COUNTER" and len(record) == 4:
+            counter_integer(record[2])
+            deadline = None if record[3] == "" else float(record[3])
+            if deadline is not None and not math.isfinite(deadline):
+                raise ValueError("Invalid expiration")
+            index.set(record[1], record[2])
+            if deadline is not None:
+                index.expire_at(record[1], deadline)
+        elif record[0] == "SET" and len(record) == 3:
             index.set(record[1], record[2])
         elif record[0] == "DEL" and len(record) == 2:
             index.delete(record[1])

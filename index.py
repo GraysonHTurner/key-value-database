@@ -21,6 +21,9 @@ class Index:
     def replace_from(self, other) -> None:
         self._entries = other._entries.copy()
 
+    def clear(self) -> None:
+        self._entries.clear()
+
     def snapshot_records(self) -> list[list[str]]:
         """Encode a complete state using the existing mutation record format."""
         records = []
