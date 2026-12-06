@@ -1,5 +1,8 @@
 """A small key-value index backed by a list rather than a dictionary."""
 
+import math
+import time
+
 
 class Index:
     """Find keys by scanning entries; the latest value replaces the old one."""
@@ -8,20 +11,23 @@ class Index:
         self._entries = []
 
     def set(self, key: str, value: str) -> None:
-        for position, (stored_key, _) in enumerate(self._entries):
+        for position, (stored_key, _, _) in enumerate(self._entries):
             if stored_key == key:
-                self._entries[position] = (key, value)
+                self._entries[position] = (key, value, None)
                 return
-        self._entries.append((key, value))
+        self._entries.append((key, value, None))
 
     def get(self, key: str) -> str | None:
-        for stored_key, value in self._entries:
+        for position, (stored_key, value, deadline) in enumerate(self._entries):
             if stored_key == key:
+                if deadline is not None and deadline <= time.time():
+                    del self._entries[position]
+                    return None
                 return value
         return None
 
     def delete(self, key: str) -> bool:
-        for position, (stored_key, _) in enumerate(self._entries):
+        for position, (stored_key, _, _) in enumerate(self._entries):
             if stored_key == key:
                 del self._entries[position]
                 return True
@@ -30,9 +36,31 @@ class Index:
     def exists(self, key: str) -> bool:
         return self.get(key) is not None
 
+    def expire_at(self, key: str, deadline: float) -> None:
+        """Apply an absolute deadline without consulting the replay-time clock."""
+        for position, (stored_key, value, _) in enumerate(self._entries):
+            if stored_key == key:
+                self._entries[position] = (key, value, deadline)
+                return
+
+    def ttl(self, key: str) -> int:
+        if not self.exists(key):
+            return -2
+        for stored_key, _, deadline in self._entries:
+            if stored_key == key:
+                if deadline is None:
+                    return -1
+                remaining = deadline - time.time()
+                if remaining <= 0:
+                    self.delete(key)
+                    return -2
+                return math.ceil(remaining)
+        return -2
+
     def range_keys(self, start: str, end: str) -> list[str]:
         """Empty bounds are unbounded; both nonempty bounds are inclusive."""
         return sorted(
-            key for key, _ in self._entries
-            if (not start or key >= start) and (not end or key <= end)
+            key for key, _, deadline in self._entries
+            if (deadline is None or deadline > time.time())
+            and (not start or key >= start) and (not end or key <= end)
         )

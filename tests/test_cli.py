@@ -114,3 +114,16 @@ class CliTests(unittest.TestCase):
         self.assertTrue(all(line.startswith("ERROR:") for line in result.stdout.splitlines()[:6]))
         self.assertEqual(result.stdout.splitlines()[-1], "")
         self.assertEqual((self.directory / "data.db").read_bytes(), b"")
+
+    def test_expiration_commands_and_invalid_arguments(self):
+        result = self.run_cli(
+            "TTL absent\nEXPIRE absent 5\nSET key value\nTTL key\n"
+            "EXPIRE key 100\nEXPIRE key nope\nEXPIRE key 1.5\n"
+            "EXPIRE key\nTTL\nTTL key extra\nGET key\nEXPIRE key 0\n"
+            "TTL key\nGET key\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[:5], ["-2", "0", "OK", "-1", "1"])
+        self.assertTrue(all(line.startswith("ERROR:") for line in lines[5:10]))
+        self.assertEqual(lines[10:], ["value", "1", "-2", ""])

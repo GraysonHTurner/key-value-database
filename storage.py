@@ -1,6 +1,7 @@
 """Append-only mutation records and replay into the custom index."""
 
 import json
+import math
 import os
 from pathlib import Path
 
@@ -36,6 +37,13 @@ class Storage:
             record.extend((key, value))
         self._append(record)
 
+    def append_expire(self, key: str, deadline: float) -> None:
+        if not isinstance(key, str):
+            raise TypeError("Keys must be strings")
+        if not math.isfinite(deadline):
+            raise ValueError("Expiration must be finite")
+        self._append(["EXPIREAT", key, str(deadline)])
+
     def _append(self, fields: list[str]) -> None:
         record = json.dumps(fields, ensure_ascii=True) + "\n"
         with self.path.open("a", encoding="utf-8", newline="\n") as log:
@@ -65,5 +73,13 @@ class Storage:
                 elif record[0] == "MSET" and len(record) >= 3 and len(record) % 2 == 1:
                     for position in range(1, len(record), 2):
                         index.set(record[position], record[position + 1])
+                elif record[0] == "EXPIREAT" and len(record) == 3:
+                    try:
+                        deadline = float(record[2])
+                        if not math.isfinite(deadline):
+                            raise ValueError("Non-finite expiration")
+                    except ValueError as error:
+                        raise ValueError(f"Invalid record at line {line_number}") from error
+                    index.expire_at(record[1], deadline)
                 else:
                     raise ValueError(f"Invalid record at line {line_number}")

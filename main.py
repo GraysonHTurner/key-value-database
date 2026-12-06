@@ -51,6 +51,23 @@ def run(database: Database) -> None:
             for key in database.range_keys(start, end):
                 print(key, flush=True)
             print("END", flush=True)
+        elif command == "EXPIRE":
+            if len(parts) != 3:
+                print("ERROR: usage: EXPIRE <key> <seconds>", flush=True)
+                continue
+            try:
+                seconds = int(parts[2])
+                # Reject integers too large to represent as an absolute timestamp.
+                float(seconds)
+            except (ValueError, OverflowError):
+                print("ERROR: expiration must be an integer in range", flush=True)
+                continue
+            print(int(database.expire(parts[1], seconds)), flush=True)
+        elif command == "TTL":
+            if len(parts) != 2:
+                print("ERROR: usage: TTL <key>", flush=True)
+                continue
+            print(database.ttl(parts[1]), flush=True)
         elif command == "EXIT":
             if len(parts) != 1:
                 print("ERROR: usage: EXIT", flush=True)
