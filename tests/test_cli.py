@@ -1,0 +1,69 @@
+"""Black-box tests launch the real CLI in an isolated working directory."""
+
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+MAIN = Path(__file__).resolve().parents[1] / "main.py"
+
+
+class CliTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.directory = Path(directory.name)
+
+    def run_cli(self, commands):
+        return subprocess.run(
+            [sys.executable, str(MAIN)],
+            input=commands,
+            text=True,
+            capture_output=True,
+            cwd=self.directory,
+            timeout=10,
+        )
+
+    def test_set_get_overwrite_and_missing(self):
+        result = self.run_cli("SET name Ada\nGET name\nSET name Grace\nGET name\nGET missing\nEXIT\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["OK", "Ada", "OK", "Grace", "NULL"])
+        self.assertEqual(result.stderr, "")
+
+    def test_separate_process_restores_values_after_eof(self):
+        first = self.run_cli("SET greeting hello world\n")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        second = self.run_cli("GET greeting\nEXIT\n")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertEqual(second.stdout, "hello world\n")
+
+    def test_exit_stops_processing(self):
+        result = self.run_cli("EXIT\nSET ignored value\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual((self.directory / "data.db").read_bytes(), b"")
+
+    def test_invalid_commands_do_not_stop_loop_or_write(self):
+        result = self.run_cli("\nSET key\nGET\nGET key extra\nEXIT extra\nUNKNOWN\nGET key\nEXIT\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 6)
+        self.assertTrue(all(line.startswith("ERROR:") for line in lines[:5]))
+        self.assertEqual(lines[-1], "NULL")
+        self.assertEqual((self.directory / "data.db").read_bytes(), b"")
+
+    def test_commands_are_case_insensitive_and_keys_are_case_sensitive(self):
+        result = self.run_cli("set Name Ada\nget Name\nget name\nexit\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["OK", "Ada", "NULL"])
+
+    def test_corrupt_log_fails_without_modifying_it(self):
+        path = self.directory / "data.db"
+        path.write_bytes(b"broken\n")
+        result = self.run_cli("SET name Ada\n")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("Invalid record at line 1", result.stderr)
+        self.assertEqual(path.read_bytes(), b"broken\n")
