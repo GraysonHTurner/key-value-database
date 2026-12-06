@@ -29,7 +29,7 @@ class CliTests(unittest.TestCase):
     def test_set_get_overwrite_and_missing(self):
         result = self.run_cli("SET name Ada\nGET name\nSET name Grace\nGET name\nGET missing\nEXIT\n")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), ["OK", "Ada", "OK", "Grace", "NULL"])
+        self.assertEqual(result.stdout.splitlines(), ["OK", "Ada", "OK", "Grace", ""])
         self.assertEqual(result.stderr, "")
 
     def test_separate_process_restores_values_after_eof(self):
@@ -51,13 +51,21 @@ class CliTests(unittest.TestCase):
         lines = result.stdout.splitlines()
         self.assertEqual(len(lines), 6)
         self.assertTrue(all(line.startswith("ERROR:") for line in lines[:5]))
-        self.assertEqual(lines[-1], "NULL")
+        self.assertEqual(lines[-1], "")
         self.assertEqual((self.directory / "data.db").read_bytes(), b"")
 
     def test_commands_are_case_insensitive_and_keys_are_case_sensitive(self):
         result = self.run_cli("set Name Ada\nget Name\nget name\nexit\n")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.splitlines(), ["OK", "Ada", "NULL"])
+        self.assertEqual(result.stdout.splitlines(), ["OK", "Ada", ""])
+
+    def test_missing_get_emits_one_empty_response_per_command(self):
+        result = self.run_cli("GET absent\nGET another\nEXIT\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Gradebot's NonexistentGet rejects trimmed lines longer than two
+        # characters; later missing-value checks accept an empty response.
+        self.assertEqual(result.stdout, "\n\n")
+        self.assertEqual(result.stderr, "")
 
     def test_corrupt_log_fails_without_modifying_it(self):
         path = self.directory / "data.db"

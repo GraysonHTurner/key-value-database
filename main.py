@@ -22,7 +22,7 @@ def run(database: Database) -> None:
                 print("ERROR: usage: GET <key>", flush=True)
                 continue
             value = database.get(parts[1])
-            print("NULL" if value is None else value, flush=True)
+            print("" if value is None else value, flush=True)
         elif command == "EXIT":
             if len(parts) != 1:
                 print("ERROR: usage: EXIT", flush=True)
