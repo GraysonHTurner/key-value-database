@@ -30,3 +30,28 @@ class DatabaseTests(unittest.TestCase):
                 database.set("name", "Grace")
         self.assertEqual(database.get("name"), "Ada")
         self.assertEqual(Database(self.path).get("name"), "Ada")
+
+    def test_failed_delete_or_batch_preserves_memory_and_disk(self):
+        database = Database(self.path)
+        database.set("name", "Ada")
+        for method, operation in (
+            ("append_delete", lambda: database.delete("name")),
+            ("append_mset", lambda: database.mset([("name", "Grace"), ("new", "value")])),
+        ):
+            with self.subTest(method=method):
+                with patch(f"database.Storage.{method}", side_effect=OSError("disk full")):
+                    with self.assertRaises(OSError):
+                        operation()
+                self.assertEqual(database.get("name"), "Ada")
+                self.assertIsNone(database.get("new"))
+                self.assertEqual(Database(self.path).get("name"), "Ada")
+
+    def test_empty_values_exist_and_range_is_case_sensitive(self):
+        database = Database(self.path)
+        database.mset([("a", ""), ("A", "upper"), ("b", "last")])
+        self.assertTrue(database.exists("a"))
+        self.assertEqual(database.range_keys("", ""), ["A", "a", "b"])
+        self.assertEqual(database.range_keys("a", "a"), ["a"])
+        self.assertTrue(database.delete("a"))
+        self.assertFalse(database.exists("a"))
+        self.assertFalse(Database(self.path).exists("a"))

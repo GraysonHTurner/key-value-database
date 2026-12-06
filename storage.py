@@ -1,4 +1,4 @@
-"""Append-only SET records and replay into the custom in-memory index."""
+"""Append-only mutation records and replay into the custom index."""
 
 import json
 import os
@@ -19,7 +19,25 @@ class Storage:
         """Append and sync a SET before the caller updates its index."""
         if not isinstance(key, str) or not isinstance(value, str):
             raise TypeError("Keys and values must be strings")
-        record = json.dumps(["SET", key, value], ensure_ascii=True) + "\n"
+        self._append(["SET", key, value])
+
+    def append_delete(self, key: str) -> None:
+        if not isinstance(key, str):
+            raise TypeError("Keys must be strings")
+        self._append(["DEL", key])
+
+    def append_mset(self, pairs: list[tuple[str, str]]) -> None:
+        if not pairs:
+            raise ValueError("MSET requires at least one pair")
+        record = ["MSET"]
+        for key, value in pairs:
+            if not isinstance(key, str) or not isinstance(value, str):
+                raise TypeError("Keys and values must be strings")
+            record.extend((key, value))
+        self._append(record)
+
+    def _append(self, fields: list[str]) -> None:
+        record = json.dumps(fields, ensure_ascii=True) + "\n"
         with self.path.open("a", encoding="utf-8", newline="\n") as log:
             log.write(record)
             log.flush()
@@ -36,9 +54,16 @@ class Storage:
                 if (
                     not line.endswith("\n")
                     or not isinstance(record, list)
-                    or len(record) != 3
-                    or record[0] != "SET"
+                    or not record
                     or not all(isinstance(item, str) for item in record)
                 ):
                     raise ValueError(f"Invalid record at line {line_number}")
-                index.set(record[1], record[2])
+                if record[0] == "SET" and len(record) == 3:
+                    index.set(record[1], record[2])
+                elif record[0] == "DEL" and len(record) == 2:
+                    index.delete(record[1])
+                elif record[0] == "MSET" and len(record) >= 3 and len(record) % 2 == 1:
+                    for position in range(1, len(record), 2):
+                        index.set(record[position], record[position + 1])
+                else:
+                    raise ValueError(f"Invalid record at line {line_number}")

@@ -75,3 +75,42 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.stdout, "")
         self.assertIn("Invalid record at line 1", result.stderr)
         self.assertEqual(path.read_bytes(), b"broken\n")
+
+    def test_delete_exists_and_restart(self):
+        result = self.run_cli(
+            "SET key value\nEXISTS key\nDEL key\nEXISTS key\nGET key\nDEL key\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ["OK", "1", "1", "0", "", "0"])
+        restarted = self.run_cli("GET key\nEXISTS key\nSET key restored\nGET key\n")
+        self.assertEqual(restarted.returncode, 0, restarted.stderr)
+        self.assertEqual(restarted.stdout.splitlines(), ["", "0", "OK", "restored"])
+
+    def test_multi_operations_preserve_order_and_duplicate_keys(self):
+        first = self.run_cli("MSET a first b second a latest\nMGET b a absent a\n")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(first.stdout.splitlines(), ["OK", "second", "latest", "", "latest"])
+        restarted = self.run_cli("MGET a b\n")
+        self.assertEqual(restarted.returncode, 0, restarted.stderr)
+        self.assertEqual(restarted.stdout.splitlines(), ["latest", "second"])
+
+    def test_range_matches_gradebot_bounds_and_terminator(self):
+        result = self.run_cli(
+            'MSET e 5 c 3 a 1 d 4 b 2\nRANGE b d\nRANGE "" c\n'
+            'RANGE d ""\nRANGE z a\nDEL c\nRANGE b d\n'
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "OK", "b", "c", "d", "END", "a", "b", "c", "END",
+            "d", "e", "END", "END", "1", "b", "d", "END",
+        ])
+
+    def test_invalid_multi_commands_do_not_partially_write(self):
+        result = self.run_cli(
+            'MSET a 1 unpaired\nMSET\nMGET\nDEL\nEXISTS a extra\nRANGE a\nGET a\n'
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 7)
+        self.assertTrue(all(line.startswith("ERROR:") for line in result.stdout.splitlines()[:6]))
+        self.assertEqual(result.stdout.splitlines()[-1], "")
+        self.assertEqual((self.directory / "data.db").read_bytes(), b"")

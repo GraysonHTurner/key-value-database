@@ -11,6 +11,8 @@ def run(database: Database) -> None:
         if not parts:
             continue
         command = parts[0].upper()
+        if command != "SET":
+            parts = line.split()
         if command == "SET":
             if len(parts) != 3:
                 print("ERROR: usage: SET <key> <value>", flush=True)
@@ -23,6 +25,32 @@ def run(database: Database) -> None:
                 continue
             value = database.get(parts[1])
             print("" if value is None else value, flush=True)
+        elif command in ("DEL", "EXISTS"):
+            if len(parts) != 2:
+                print(f"ERROR: usage: {command} <key>", flush=True)
+                continue
+            result = database.delete(parts[1]) if command == "DEL" else database.exists(parts[1])
+            print(int(result), flush=True)
+        elif command == "MSET":
+            if len(parts) < 3 or len(parts) % 2 != 1:
+                print("ERROR: usage: MSET <key> <value> ...", flush=True)
+                continue
+            database.mset(list(zip(parts[1::2], parts[2::2])))
+            print("OK", flush=True)
+        elif command == "MGET":
+            if len(parts) < 2:
+                print("ERROR: usage: MGET <key> ...", flush=True)
+                continue
+            for value in database.mget(parts[1:]):
+                print("" if value is None else value, flush=True)
+        elif command == "RANGE":
+            if len(parts) != 3:
+                print('ERROR: usage: RANGE <start> <end>', flush=True)
+                continue
+            start, end = ("" if bound == '""' else bound for bound in parts[1:])
+            for key in database.range_keys(start, end):
+                print(key, flush=True)
+            print("END", flush=True)
         elif command == "EXIT":
             if len(parts) != 1:
                 print("ERROR: usage: EXIT", flush=True)

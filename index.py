@@ -19,3 +19,20 @@ class Index:
             if stored_key == key:
                 return value
         return None
+
+    def delete(self, key: str) -> bool:
+        for position, (stored_key, _) in enumerate(self._entries):
+            if stored_key == key:
+                del self._entries[position]
+                return True
+        return False
+
+    def exists(self, key: str) -> bool:
+        return self.get(key) is not None
+
+    def range_keys(self, start: str, end: str) -> list[str]:
+        """Empty bounds are unbounded; both nonempty bounds are inclusive."""
+        return sorted(
+            key for key, _ in self._entries
+            if (not start or key >= start) and (not end or key <= end)
+        )

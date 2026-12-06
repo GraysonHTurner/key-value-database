@@ -57,7 +57,9 @@ class StorageTests(unittest.TestCase):
             'not json\n',
             '["SET", "key", "truncated',
             '["SET", "key", "value"]',
-            '["DEL", "key"]\n',
+            '["DEL", "key", "extra"]\n',
+            '["MSET", "key", "value", "unpaired"]\n',
+            '["MSET"]\n',
             '["SET", "key", 42]\n',
             '{}\n',
         ):
@@ -71,6 +73,28 @@ class StorageTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             storage.append_set("key", 42)
         self.assertEqual(self.path.read_bytes(), b"")
+
+    def test_invalid_batch_does_not_append_partial_data(self):
+        storage = Storage(self.path)
+        with self.assertRaises(TypeError):
+            storage.append_mset([("valid", "value"), ("invalid", 42)])
+        with self.assertRaises(ValueError):
+            storage.append_mset([])
+        self.assertEqual(self.path.read_bytes(), b"")
+
+    def test_delete_is_append_only_and_replay_allows_recreation(self):
+        storage = Storage(self.path)
+        storage.append_set("key", "first")
+        before = self.path.read_bytes()
+        storage.append_delete("key")
+        self.assertTrue(self.path.read_bytes().startswith(before))
+        restored = Index()
+        storage.replay(restored)
+        self.assertIsNone(restored.get("key"))
+        storage.append_set("key", "second")
+        restored = Index()
+        storage.replay(restored)
+        self.assertEqual(restored.get("key"), "second")
 
 
 if __name__ == "__main__":

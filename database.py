@@ -19,3 +19,24 @@ class Database:
 
     def get(self, key: str) -> str | None:
         return self._index.get(key)
+
+    def delete(self, key: str) -> bool:
+        if not self._index.exists(key):
+            return False
+        self._storage.append_delete(key)
+        return self._index.delete(key)
+
+    def exists(self, key: str) -> bool:
+        return self._index.exists(key)
+
+    def mset(self, pairs: list[tuple[str, str]]) -> None:
+        # One record keeps a batch together during replay.
+        self._storage.append_mset(pairs)
+        for key, value in pairs:
+            self._index.set(key, value)
+
+    def mget(self, keys: list[str]) -> list[str | None]:
+        return [self.get(key) for key in keys]
+
+    def range_keys(self, start: str, end: str) -> list[str]:
+        return self._index.range_keys(start, end)
