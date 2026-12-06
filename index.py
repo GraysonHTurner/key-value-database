@@ -10,6 +10,24 @@ class Index:
     def __init__(self):
         self._entries = []
 
+    def copy(self):
+        """Copy immutable entries so transaction reads and writes are isolated."""
+        duplicate = Index()
+        duplicate._entries = self._entries.copy()
+        return duplicate
+
+    def replace_from(self, other) -> None:
+        self._entries = other._entries.copy()
+
+    def snapshot_records(self) -> list[list[str]]:
+        """Encode a complete state using the existing mutation record format."""
+        records = []
+        for key, value, deadline in self._entries:
+            records.append(["SET", key, value])
+            if deadline is not None:
+                records.append(["EXPIREAT", key, str(deadline)])
+        return records
+
     def set(self, key: str, value: str) -> None:
         for position, (stored_key, _, _) in enumerate(self._entries):
             if stored_key == key:

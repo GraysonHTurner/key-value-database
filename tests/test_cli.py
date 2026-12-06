@@ -11,6 +11,74 @@ MAIN = Path(__file__).resolve().parents[1] / "main.py"
 
 
 class CliTests(unittest.TestCase):
+    def test_killed_process_only_recovers_committed_writes(self):
+        for commit in (False, True):
+            with self.subTest(commit=commit):
+                with subprocess.Popen(
+                    [sys.executable, str(MAIN)], stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    text=True, cwd=self.directory,
+                ) as process:
+                    try:
+                        commands = "BEGIN\nSET killed value\n"
+                        if commit:
+                            commands += "COMMIT\n"
+                        # GET is a barrier: seeing its response proves all prior
+                        # commands (including fsync on COMMIT) have completed.
+                        commands += "GET killed\n"
+                        process.stdin.write(commands)
+                        process.stdin.flush()
+                        import concurrent.futures
+
+                        with concurrent.futures.ThreadPoolExecutor() as executor:
+                            response = executor.submit(
+                                lambda: [process.stdout.readline() for _ in range(4 if commit else 3)]
+                            )
+                            try:
+                                lines = response.result(timeout=10)
+                            finally:
+                                process.kill()
+                                process.wait(timeout=10)
+                        self.assertEqual(lines[-1], "value\n")
+                    finally:
+                        if process.poll() is None:
+                            process.kill()
+                            process.wait(timeout=10)
+                restored = self.run_cli("GET killed\n")
+                self.assertEqual(restored.returncode, 0, restored.stderr)
+                self.assertEqual(restored.stdout, "value\n" if commit else "\n")
+
+    def test_transactions_abort_and_commit_across_processes(self):
+        result = self.run_cli(
+            "BEGIN\nSET key aborted\nGET key\nABORT\nGET key\n"
+            "BEGIN\nSET key committed\nCOMMIT\nGET key\nEXIT\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "OK", "OK", "aborted", "OK", "", "OK", "OK", "OK", "committed",
+        ])
+        restarted = self.run_cli("GET key\n")
+        self.assertEqual(restarted.returncode, 0, restarted.stderr)
+        self.assertEqual(restarted.stdout, "committed\n")
+
+    def test_uncommitted_changes_are_discarded_on_exit_or_eof(self):
+        for ending in ("EXIT\n", ""):
+            with self.subTest(ending=ending):
+                result = self.run_cli("BEGIN\nSET pending value\n" + ending)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.directory / "data.db").read_bytes(), b"")
+                self.assertEqual(self.run_cli("GET pending\n").stdout, "\n")
+
+    def test_transaction_errors_preserve_active_transaction(self):
+        result = self.run_cli(
+            "COMMIT\nABORT\nBEGIN extra\nBEGIN\nSET key value\n"
+            "BEGIN\nCOMMIT extra\nABORT extra\nGET key\nCOMMIT\n"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(all(lines[i].startswith("ERROR:") for i in (0, 1, 2, 5, 6, 7)))
+        self.assertEqual(lines[8:], ["value", "OK"])
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

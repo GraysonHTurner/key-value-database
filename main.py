@@ -68,6 +68,21 @@ def run(database: Database) -> None:
                 print("ERROR: usage: TTL <key>", flush=True)
                 continue
             print(database.ttl(parts[1]), flush=True)
+        elif command in ("BEGIN", "COMMIT", "ABORT"):
+            if len(parts) != 1:
+                print(f"ERROR: usage: {command}", flush=True)
+                continue
+            try:
+                if command == "BEGIN":
+                    database.begin()
+                elif command == "COMMIT":
+                    database.commit()
+                else:
+                    database.abort()
+            except ValueError as error:
+                print(f"ERROR: {error}", flush=True)
+                continue
+            print("OK", flush=True)
         elif command == "EXIT":
             if len(parts) != 1:
                 print("ERROR: usage: EXIT", flush=True)

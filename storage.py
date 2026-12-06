@@ -44,7 +44,11 @@ class Storage:
             raise ValueError("Expiration must be finite")
         self._append(["EXPIREAT", key, str(deadline)])
 
-    def _append(self, fields: list[str]) -> None:
+    def append_transaction(self, index: Index) -> None:
+        # A complete snapshot in one line makes commit replay all-or-nothing.
+        self._append(["TRANSACTION", index.snapshot_records()])
+
+    def _append(self, fields: list) -> None:
         record = json.dumps(fields, ensure_ascii=True) + "\n"
         with self.path.open("a", encoding="utf-8", newline="\n") as log:
             log.write(record)
@@ -59,27 +63,45 @@ class Storage:
                     record = json.loads(line)
                 except json.JSONDecodeError as error:
                     raise ValueError(f"Invalid record at line {line_number}") from error
-                if (
-                    not line.endswith("\n")
-                    or not isinstance(record, list)
-                    or not record
-                    or not all(isinstance(item, str) for item in record)
-                ):
+                if not line.endswith("\n"):
                     raise ValueError(f"Invalid record at line {line_number}")
-                if record[0] == "SET" and len(record) == 3:
-                    index.set(record[1], record[2])
-                elif record[0] == "DEL" and len(record) == 2:
-                    index.delete(record[1])
-                elif record[0] == "MSET" and len(record) >= 3 and len(record) % 2 == 1:
-                    for position in range(1, len(record), 2):
-                        index.set(record[position], record[position + 1])
-                elif record[0] == "EXPIREAT" and len(record) == 3:
-                    try:
-                        deadline = float(record[2])
-                        if not math.isfinite(deadline):
-                            raise ValueError("Non-finite expiration")
-                    except ValueError as error:
-                        raise ValueError(f"Invalid record at line {line_number}") from error
-                    index.expire_at(record[1], deadline)
-                else:
-                    raise ValueError(f"Invalid record at line {line_number}")
+                try:
+                    if (
+                        isinstance(record, list) and len(record) == 2
+                        and record[0] == "TRANSACTION" and isinstance(record[1], list)
+                    ):
+                        restored = Index()
+                        for mutation in record[1]:
+                            self._apply_record(restored, mutation)
+                        index.replace_from(restored)
+                    else:
+                        self._apply_record(index, record)
+                except ValueError as error:
+                    raise ValueError(f"Invalid record at line {line_number}") from error
+
+    @staticmethod
+    def _apply_record(index: Index, record: list) -> None:
+        """Validate a mutation before applying it; nested transactions are invalid."""
+        if (
+            not isinstance(record, list)
+            or not record
+            or not all(isinstance(item, str) for item in record)
+        ):
+            raise ValueError("Invalid mutation")
+        if record[0] == "SET" and len(record) == 3:
+            index.set(record[1], record[2])
+        elif record[0] == "DEL" and len(record) == 2:
+            index.delete(record[1])
+        elif record[0] == "MSET" and len(record) >= 3 and len(record) % 2 == 1:
+            for position in range(1, len(record), 2):
+                index.set(record[position], record[position + 1])
+        elif record[0] == "EXPIREAT" and len(record) == 3:
+            try:
+                deadline = float(record[2])
+                if not math.isfinite(deadline):
+                    raise ValueError("Non-finite expiration")
+            except ValueError as error:
+                raise ValueError("Invalid expiration") from error
+            index.expire_at(record[1], deadline)
+        else:
+            raise ValueError("Invalid mutation")
